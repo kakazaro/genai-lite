@@ -19,7 +19,8 @@ app.add_middleware(
     https_only=True,
 )
 app.include_router(auth.router)
-app.include_router(proxy.router)
+app.include_router(proxy.router, prefix='/api/v1')
+app.include_router(proxy.router, prefix='/api')
 
 
 @app.get('/api/stats', dependencies=[Depends(auth.require_session)])

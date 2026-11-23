@@ -323,3 +323,14 @@ def test_config_rejects_scope_without_resource(monkeypatch):
         importlib.reload(config)
     monkeypatch.setenv('MS_SCOPE', 'openid profile offline_access api://databricks/.default')
     importlib.reload(config)
+
+
+@pytest.mark.parametrize('route, api', [
+    ('/api/chat/completions', 'chat'),
+    ('/api/responses', 'responses'),
+    ('/api/messages', 'messages'),
+])
+def test_openwebui_style_routes_without_v1(upstream, route, api):
+    assert new_client().post(route, json={'model': 'm'}, headers=AUTH).status_code == 200
+    assert calls() == [(api, 'm', 200)]
+    assert new_client().get('/api/models', headers=AUTH).status_code == 200

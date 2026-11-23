@@ -21,6 +21,8 @@ One SQLite file, a new connection per call. Tables:
 - `require_session`: dependency used by `/api/stats`, 401 when not logged in.
 
 ## proxy (`app/proxy.py`)
+Every route is served under both `/api/v1/...` and `/api/...` (OpenWebUI style, e.g. `POST /api/responses`).
+
 | Route | Upstream |
 |---|---|
 | `POST /api/v1/chat/completions` | `{DATABRICKS_URL}/ai-gateway/mlflow/v1/chat/completions` |

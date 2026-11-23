@@ -36,6 +36,7 @@ curl https://<your-host>:3333/api/v1/chat/completions \
 - OpenAI SDK: `base_url="https://<your-host>:3333/api/v1"`, `api_key=API_TOKEN` (chat completions and responses).
 - Anthropic SDK: `base_url="https://<your-host>:3333/api"`, `api_key=API_TOKEN`.
 - `GET /api/v1/models` lists Databricks serving endpoints.
+- Every route also works without `/v1` (`/api/chat/completions`, `/api/responses`, `/api/messages`, `/api/models`), like OpenWebUI.
 
 Model names are passed to Databricks unchanged, so use the endpoint name Databricks serves.
 

@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from app import auth, config, db
 
-router = APIRouter(prefix='/api/v1')
+router = APIRouter()  # mounted twice in main: /api/v1 and /api (OpenWebUI style)
 client = httpx.AsyncClient(timeout=httpx.Timeout(600, connect=10))
 
 UPSTREAM = {
