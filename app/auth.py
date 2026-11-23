@@ -1,4 +1,5 @@
 import html
+import hmac
 import json
 import threading
 
@@ -55,6 +56,17 @@ def get_access_token():
 
 def is_logged_in(request: Request):
     return bool(request.session.get('user')) and db.kv_get(CACHE_KEY) is not None
+
+
+def api_token_ok(request: Request):
+    header = request.headers.get('authorization', '')
+    token = header[7:] if header.lower().startswith('bearer ') else request.headers.get('x-api-key', '')
+    return hmac.compare_digest(token.encode(), config.API_TOKEN.encode())
+
+
+def require_session_or_token(request: Request):
+    if not (api_token_ok(request) or is_logged_in(request)):
+        raise HTTPException(401, 'Not signed in')
 
 
 def require_session(request: Request):

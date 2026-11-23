@@ -40,17 +40,17 @@ class ModelId(BaseModel):
 
 
 # Hand-kept list behind GET /api/v1/models (Databricks' own list needs workspace access we don't have).
-@app.get('/api/model-list', dependencies=[Depends(auth.require_session)])
+@app.get('/api/model-list', dependencies=[Depends(auth.require_session_or_token)])
 def model_list():
     return db.models_get()
 
 
-@app.post('/api/model-list', dependencies=[Depends(auth.require_session)])
+@app.post('/api/model-list', dependencies=[Depends(auth.require_session_or_token)])
 def model_add(body: ModelId):
     return db.models_add(body.id)
 
 
-@app.delete('/api/model-list', dependencies=[Depends(auth.require_session)])
+@app.delete('/api/model-list', dependencies=[Depends(auth.require_session_or_token)])
 def model_remove(id: str):
     return db.models_remove(id)
 

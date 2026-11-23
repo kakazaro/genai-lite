@@ -25,10 +25,7 @@ def _error(status, message, anthropic=False):
     return JSONResponse({'type': 'error', 'error': err} if anthropic else {'error': err}, status_code=status)
 
 
-def _api_token_ok(request: Request):
-    header = request.headers.get('authorization', '')
-    token = header[7:] if header.lower().startswith('bearer ') else request.headers.get('x-api-key', '')
-    return hmac.compare_digest(token.encode(), config.API_TOKEN.encode())
+_api_token_ok = auth.api_token_ok
 
 
 async def _authorize(request: Request, anthropic=False):

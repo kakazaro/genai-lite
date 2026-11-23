@@ -370,3 +370,10 @@ def test_init_merges_old_dotted_model_rows_and_list():
     db.init()
     assert calls() == [('chat', 'gpt-6-1-sol', 200), ('chat', 'gpt-6-1-sol', 200), ('chat', 'unknown', 200)]
     assert db.models_get() == ['gpt-6-1-sol']
+
+
+def test_model_list_accepts_api_token():
+    c = new_client()
+    assert c.post('/api/model-list', json={'id': 'claude-opus-5-5'}, headers=AUTH).json() == ['claude-opus-5-5']
+    assert c.get('/api/model-list', headers={'x-api-key': 'test-token'}).json() == ['claude-opus-5-5']
+    assert c.get('/api/model-list', headers={'Authorization': 'Bearer nope'}).status_code == 401
