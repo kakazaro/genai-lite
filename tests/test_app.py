@@ -225,7 +225,7 @@ def test_non_json_body_logged_as_unknown(upstream, content):
 def test_models_endpoint_returns_saved_list_without_calling_databricks(upstream):
     db.models_add('gpt-6.1-sol')
     r = new_client().get('/api/v1/models', headers=AUTH)
-    assert r.json() == {'object': 'list', 'data': [{'id': 'gpt-6-1-sol', 'object': 'model', 'owned_by': 'databricks'}]}
+    assert r.json() == {'object': 'list', 'data': [{'id': 'gpt-6-1-sol', 'object': 'model', 'owned_by': 'databricks', 'name': 'GPT 6.1 Sol', 'display_name': 'GPT 6.1 Sol'}]}
     assert new_client().get('/api/models', headers=AUTH).status_code == 200
     assert new_client().get('/api/v1/models').status_code == 401
     assert upstream['seen'] == [] and calls() == []
@@ -377,3 +377,28 @@ def test_model_list_accepts_api_token():
     assert c.post('/api/model-list', json={'id': 'claude-opus-5-5'}, headers=AUTH).json() == ['claude-opus-5-5']
     assert c.get('/api/model-list', headers={'x-api-key': 'test-token'}).json() == ['claude-opus-5-5']
     assert c.get('/api/model-list', headers={'Authorization': 'Bearer nope'}).status_code == 401
+
+
+NAMES = {
+    'claude-haiku-4-5': 'Claude Haiku 4.5', 'claude-haiku-5-5': 'Claude Haiku 5.5', 'claude-opus-4-6': 'Claude Opus 4.6',
+    'claude-opus-4-7': 'Claude Opus 4.7', 'claude-opus-4-8': 'Claude Opus 4.8', 'claude-opus-5': 'Claude Opus 5',
+    'claude-opus-5-5': 'Claude Opus 5.5', 'claude-sonnet-4-5': 'Claude Sonnet 4.5', 'claude-sonnet-4-6': 'Claude Sonnet 4.6',
+    'claude-sonnet-5': 'Claude Sonnet 5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5', 'gemini-3-flash': 'Gemini 3 Flash',
+    'gemini-3-1-flash-lite': 'Gemini 3.1 Flash Lite', 'gemini-3-1-pro': 'Gemini 3.1 Pro', 'gemini-3-5-flash': 'Gemini 3.5 Flash',
+    'gemini-4-carbon': 'Gemini 4 Carbon', 'gpt-5-2': 'GPT 5.2', 'gpt-5-3-codex': 'GPT 5.3 Codex', 'gpt-5-4': 'GPT 5.4',
+    'gpt-5-4-mini': 'GPT 5.4 Mini', 'gpt-5-4-nano': 'GPT 5.4 Nano', 'gpt-5-5': 'GPT 5.5', 'gpt-5-6-luna': 'GPT 5.6 Luna',
+    'gpt-5-6-sol': 'GPT 5.6 Sol', 'gpt-5-6-terra': 'GPT 5.6 Terra', 'gpt-6-astra': 'GPT 6 Astra', 'gpt-6-luna': 'GPT 6 Luna',
+    'gpt-6-sol': 'GPT 6 Sol', 'gpt-6-1-sol': 'GPT 6.1 Sol', 'gpt-6-1-terra': 'GPT 6.1 Terra', 'gpt-6-2-astra': 'GPT 6.2 Astra',
+    'gpt-6-2-sol': 'GPT 6.2 Sol', 'kimi-k3-1-pro': 'Kimi K3.1 Pro',
+}
+
+
+@pytest.mark.parametrize('model_id, name', NAMES.items())
+def test_display_name_rule(model_id, name):
+    assert db.display_name(model_id) == name
+
+
+def test_models_endpoint_includes_names(upstream):
+    db.models_add('gpt-6.1-sol')
+    item = new_client().get('/api/v1/models', headers=AUTH).json()['data'][0]
+    assert item['name'] == item['display_name'] == 'GPT 6.1 Sol'

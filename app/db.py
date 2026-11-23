@@ -30,6 +30,17 @@ def normalize_model(name):
     return name.replace('.', '-').replace(' ', '-')
 
 
+def display_name(model_id):
+    """claude-opus-5-5 -> Claude Opus 5.5: words capitalised (gpt -> GPT), a number after a number-ending word joins with '.'."""
+    out = []
+    for tok in model_id.split('-'):
+        if tok.isdigit() and out and out[-1][-1].isdigit():
+            out[-1] += f'.{tok}'
+        else:
+            out.append(tok.upper() if tok == 'gpt' else tok.capitalize())
+    return ' '.join(out)
+
+
 def connect():
     conn = sqlite3.connect(config.DB_PATH)
     conn.row_factory = sqlite3.Row

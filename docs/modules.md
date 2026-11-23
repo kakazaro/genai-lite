@@ -38,5 +38,7 @@ Creates tables, adds `SessionMiddleware` (cookie `session`, Secure, SameSite=Lax
 ## model list (`app/main.py`, `app/db.py`)
 `GET/POST/DELETE /api/model-list` (browser session or `API_TOKEN` as Bearer/`x-api-key`; POST `{id}`, DELETE `?id=`) edit a JSON list in `kv.models`; ids are normalised (`db.normalize_model`) so `gpt-6.1-sol` and `gpt-6-1-sol` are one entry. The dashboard's Models card uses it; `GET /api/v1/models` returns the canonical ids.
 
+`db.display_name(id)` derives a display name for `GET /api/v1/models` (`name` and `display_name`): split on `-`, capitalise each word (`gpt` → `GPT`), and join a number that follows a word ending in a digit with `.` (`claude-opus-5-5` → `Claude Opus 5.5`, `kimi-k3-1-pro` → `Kimi K3.1 Pro`). Names are never stored.
+
 ## frontend (`app/static/index.html`)
 Calls `/api/auth/me` (which also checks the stored token can still refresh; if not it reports logged out so the page offers sign-in); shows "Sign in with Microsoft" or the user name + Log out (confirms, since logout is global). Signed in: API base URLs, from/to (default last 24 h), hour/day toggle, stacked Chart.js bar chart per model (Chart.js is vendored as `app/static/chart.umd.min.js`, fonts still come from Google Fonts), total and per-model table. Sends `tz = -getTimezoneOffset()`. Style: warm paper / ink, DM Mono + Instrument Serif (Google Fonts CDN), follows `prefers-color-scheme`; chart colours come from the `--s1..--s6` CSS variables. Server data is rendered with `textContent` only.

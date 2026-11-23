@@ -108,4 +108,4 @@ async def count_tokens(request: Request):
 async def models(request: Request):
     if not _api_token_ok(request):
         return _error(401, 'Invalid API token')
-    return {'object': 'list', 'data': [{'id': m, 'object': 'model', 'owned_by': 'databricks'} for m in db.models_get()]}
+    return {'object': 'list', 'data': [{'id': m, 'object': 'model', 'owned_by': 'databricks', 'name': db.display_name(m), 'display_name': db.display_name(m)} for m in db.models_get()]}
