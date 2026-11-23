@@ -14,9 +14,9 @@ One SQLite file, a new connection per call. Tables:
 
 ## auth (`app/auth.py`)
 - `GET /api/auth/login`: MSAL auth-code flow with `prompt=select_account`; the flow dict is kept in the signed session cookie.
-- `GET /api/auth/callback`: a state mismatch (stale callback / second tab) redirects to `/`; exchanges the code using a fresh, empty token cache. If the ID token's `preferred_username`/`email` is not `ALLOWED_EMAIL` → 403 and nothing is stored (the existing login is untouched). Otherwise replaces `msal_cache` and `profile`, sets `session.user`.
-- `GET /api/auth/me`: logged in = this browser has a session `user`, a stored cache exists AND `get_access_token()` still yields a token (a revoked refresh token reports logged out so the page offers sign-in; network errors keep it logged in).
-- `POST /api/auth/logout` (needs a session): deletes the stored cache and profile. Global: every browser and the API are logged out.
+- `GET /api/auth/callback`: a state mismatch (stale callback / second tab) redirects to `/`; exchanges the code using a fresh, empty token cache. If the ID token's `preferred_username`/`email` is not `ALLOWED_EMAIL` → 403 and nothing is stored (the existing login is untouched). Otherwise replaces `msal_cache` and `profile`.
+- `GET /api/auth/me`: logged in = a stored cache exists (server-wide, not per browser: incognito/other devices see it) AND `get_access_token()` still yields a token (a revoked refresh token reports logged out so the page offers sign-in; network errors keep it logged in).
+- `POST /api/auth/logout` (no browser session needed; needs a stored login): deletes the stored cache and profile. Global: every browser and the API are logged out.
 - `get_access_token()`: sync, under a process lock; loads the cache once into an in-memory MSAL client, `acquire_token_silent`, persists the cache when it changed. `None` = not logged in or refresh failed; network errors raise.
 - `require_session`: dependency used by `/api/stats`, 401 when not logged in.
 
@@ -36,7 +36,7 @@ Every route is served under both `/api/v1/...` and `/api/...` (OpenWebUI style, 
 Creates tables, adds `SessionMiddleware` (cookie `session`, Secure, SameSite=Lax, 1 year), includes the auth and proxy routers, serves `GET /api/stats?from=&to=&bucket=hour|day&tz=` and mounts `app/static` at `/` last. OpenAPI/Swagger docs are disabled (the API is private).
 
 ## model list (`app/main.py`, `app/db.py`)
-`GET/POST/DELETE /api/model-list` (browser session or `API_TOKEN` as Bearer/`x-api-key`; POST `{id}`, DELETE `?id=`) edit a JSON list in `kv.models`; ids are normalised (`db.normalize_model`) so `gpt-6.1-sol` and `gpt-6-1-sol` are one entry. The dashboard's Models card uses it; `GET /api/v1/models` returns the canonical ids.
+`GET/POST/DELETE /api/model-list` (any browser once the server has a login, or `API_TOKEN` as Bearer/`x-api-key`; POST `{id}`, DELETE `?id=`) edit a JSON list in `kv.models`; ids are normalised (`db.normalize_model`) so `gpt-6.1-sol` and `gpt-6-1-sol` are one entry. The dashboard's Models card uses it; `GET /api/v1/models` returns the canonical ids.
 
 `db.display_name(id)` derives a display name for `GET /api/v1/models` (`name` and `display_name`): split on `-`, capitalise each word (`gpt` → `GPT`), and join a number that follows a word ending in a digit with `.` (`claude-opus-5-5` → `Claude Opus 5.5`, `kimi-k3-1-pro` → `Kimi K3.1 Pro`). Names are never stored.
 

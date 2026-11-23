@@ -10,7 +10,7 @@ Design: `docs/specs/2026-11-23-genai-lite-design.md`. Plan: `docs/plans/2026-11-
 
 ## Fixed decisions (don't change without asking)
 
-- Exactly one user (`ALLOWED_EMAIL`). No users table, roles, budgets or access control.
+- Exactly one user (`ALLOWED_EMAIL`). The login is server-wide: any browser sees the dashboard once someone has signed in (no per-browser session; the API token protects the LLM routes). No users table, roles, budgets or access control.
 - Databricks is called with the stored Microsoft token (MSAL refresh), never a PAT or service principal.
 - API callers use one static token from env `API_TOKEN`.
 - SQLite via stdlib `sqlite3`, no ORM. Only `kv` (MSAL cache, profile) and `calls` tables. No token usage or cost.

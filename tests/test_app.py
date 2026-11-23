@@ -79,8 +79,11 @@ def test_login_stores_profile_and_me_reports_it(monkeypatch):
     r = sign_in(client, monkeypatch)
     assert r.status_code == 307 and r.headers['location'] == '/'
     assert client.get('/api/auth/me').json() == {'logged_in': True, 'name': 'Me Name', 'email': 'me@example.com'}
-    # Another browser without the cookie must sign in itself.
-    assert new_client().get('/api/auth/me').json() == {'logged_in': False}
+    # The login is server-side: a fresh browser (incognito) sees it too, and can use stats and the model list.
+    other = new_client()
+    assert other.get('/api/auth/me').json()['logged_in'] is True
+    assert other.get(f'/api/stats?from={T0}&to={T0 + 3600}').status_code == 200
+    assert other.post('/api/model-list', json={'id': 'x'}).json() == ['x']
 
 
 def test_callback_rejects_other_account_and_keeps_login(monkeypatch):
@@ -91,7 +94,6 @@ def test_callback_rejects_other_account_and_keeps_login(monkeypatch):
     r = sign_in(other, monkeypatch, email='intruder@example.com')
     assert r.status_code == 403
     assert db.kv_get(auth.CACHE_KEY) == stored
-    assert other.get('/api/auth/me').json() == {'logged_in': False}
     assert client.get('/api/auth/me').json()['logged_in'] is True
 
 
@@ -254,12 +256,11 @@ def test_root_serves_dashboard():
     assert new_client().get('/api/nope').status_code == 404
 
 
-def test_logout_requires_session(monkeypatch):
-    client = new_client()
-    sign_in(client, monkeypatch)
-    stored = db.kv_get(auth.CACHE_KEY)
-    assert new_client().post('/api/auth/logout').status_code == 401
-    assert db.kv_get(auth.CACHE_KEY) == stored
+def test_logout_works_from_any_browser_and_needs_a_login():
+    assert new_client().post('/api/auth/logout').status_code == 401  # nobody logged in
+    db.kv_set(auth.CACHE_KEY, 'x')
+    assert new_client().post('/api/auth/logout').json() == {'ok': True}
+    assert db.kv_get(auth.CACHE_KEY) is None
 
 
 def test_me_reports_logged_out_when_token_refresh_fails(monkeypatch):

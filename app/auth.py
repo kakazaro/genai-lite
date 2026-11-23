@@ -54,8 +54,9 @@ def get_access_token():
         return (result or {}).get('access_token')
 
 
-def is_logged_in(request: Request):
-    return bool(request.session.get('user')) and db.kv_get(CACHE_KEY) is not None
+def is_logged_in(request: Request = None):
+    # Login is server-wide (stored token), not per browser: any browser sees it, incognito included.
+    return db.kv_get(CACHE_KEY) is not None
 
 
 def api_token_ok(request: Request):
@@ -102,7 +103,6 @@ def callback(request: Request):
         db.kv_set(CACHE_KEY, cache.serialize())
         db.kv_set(PROFILE_KEY, json.dumps({'name': claims.get('name') or email, 'email': email}))
         _reset()
-    request.session['user'] = email
     return RedirectResponse('/')
 
 
@@ -119,7 +119,7 @@ def me(request: Request):
     return {'logged_in': True, **json.loads(db.kv_get(PROFILE_KEY) or '{}')}
 
 
-@router.post('/logout', dependencies=[Depends(require_session)])
+@router.post('/logout', dependencies=[Depends(require_session)])  # ponytail: public by design (single user, personal host)
 def logout(request: Request):
     with _lock:
         db.kv_delete(CACHE_KEY)
