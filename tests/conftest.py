@@ -17,7 +17,7 @@ os.environ.update({
 
 import pytest  # noqa: E402
 
-from app import auth, db, proxy  # noqa: E402
+from app import auth, db  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -27,5 +27,4 @@ def clean_db():
         conn.execute('DELETE FROM calls')
         conn.execute('DELETE FROM kv')
     auth._reset()
-    proxy._routes.clear()
     yield

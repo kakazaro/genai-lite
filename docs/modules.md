@@ -32,12 +32,7 @@ Every route is served under both `/api/v1/...` and `/api/...` (OpenWebUI style, 
 | `GET /api/v1/models` | `.../api/2.0/serving-endpoints`, mapped to OpenAI list shape |
 
 - Auth: `Authorization: Bearer <API_TOKEN>` or `x-api-key`. Wrong/missing → 401. No Microsoft login → 401 with a sign-in hint. Token refresh network error → 502. None of these are logged.
-- Model naming (ported from r_gen_ai `ModelRouteService` and OpenWebUI `find_model_id_from_alias`, without its `MODEL_ALIAS` map): the client sends a model id; the proxy strips any `databricks-`/`system.ai.` prefix and turns `.`/spaces into `-` (so `gpt-6.1-sol` = `gpt-6-1-sol`), then probes a tiny chat completion with the user token for `<id>`, `databricks-<id>`, and falls back to `system.ai.<id>` (unchecked). Result cached in memory per bare id (not cached after a 401). Body `model` is rewritten only when the name changes. Logged model = what the client sent.
-- Body forwarded byte-for-byte (except that model rewrite); `model` read from it only for logging (`unknown` if the body isn't a JSON object). Forwarded headers: `content-type`, `accept`, `anthropic-version`, `anthropic-beta`, plus `authorization: Bearer <Microsoft token>`. The model name is not rewritten.
-- Response streamed through (SSE works); hop-by-hop, `content-length` and `content-encoding` headers dropped because httpx decodes the body.
-- Logging: one `calls` row per LLM call once the upstream status is known (including 4xx/5xx); unreachable upstream logs 502, and a stream that dies mid-way is updated to 502. Errors on `/messages` use the Anthropic shape `{type:"error", error:{...}}`, the others the OpenAI shape. `/models` is not logged.
-
-## main (`app/main.py`)
+- Model naming (OpenWebUI `find_model_id_from_alias` without `MODEL_ALIAS`): the client's id has any `databricks-`/`system.ai.` prefix stripped and `.`/spaces turned into `-`, then the prefix `system.ai.` is always added (`gpt-6.1-sol` → `system.ai.gpt-6-1-sol`). The body `model` is rewritten; no probing. Logged model = what the client sent.
 Creates tables, adds `SessionMiddleware` (cookie `session`, Secure, SameSite=Lax, 1 year), includes the auth and proxy routers, serves `GET /api/stats?from=&to=&bucket=hour|day&tz=` and mounts `app/static` at `/` last. OpenAPI/Swagger docs are disabled (the API is private).
 
 ## frontend (`app/static/index.html`)

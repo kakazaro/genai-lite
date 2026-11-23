@@ -168,7 +168,7 @@ def test_forwards_to_databricks_and_logs(upstream, route, api, path):
     assert req.headers['authorization'] == 'Bearer ms-token'
     assert req.headers['anthropic-version'] == '2023-06-01'
     assert 'x-api-key' not in req.headers
-    assert json.loads(req.content) == body
+    assert json.loads(req.content) == {**body, 'model': 'system.ai.claude-x'}
     assert calls() == [(api, 'claude-x', 200)]
 
 
@@ -336,30 +336,16 @@ def test_openwebui_style_routes_without_v1(upstream, route, api):
     assert new_client().get('/api/models', headers=AUTH).status_code == 200
 
 
-def test_model_prefix_probe_falls_back_to_unity_catalog(upstream):
-    def handler(req):
-        model = json.loads(req.content)['model']
-        return httpx.Response(200 if model == 'system.ai.gpt-x' else 403, json={'ok': True})
-
-    upstream['handler'] = handler
-    r = new_client().post('/api/responses', json={'model': 'gpt-x', 'input': 'hi'}, headers=AUTH)
-    assert r.status_code == 200
-    sent = [json.loads(q.content)['model'] for q in upstream['seen']]
-    assert sent == ['gpt-x', 'databricks-gpt-x', 'system.ai.gpt-x']
-    assert upstream['seen'][-1].url.path == '/ai-gateway/openai/v1/responses'
-    assert calls() == [('responses', 'gpt-x', 200)]  # logged under the name the client used
-    # cached: the next call does not probe again
-    new_client().post('/api/responses', json={'model': 'gpt-x'}, headers=AUTH)
-    assert len(upstream['seen']) == 4
-
-
-def test_model_prefix_probe_prefers_databricks_prefix_and_strips_given_prefix(upstream):
-    upstream['handler'] = lambda req: httpx.Response(200 if json.loads(req.content)['model'] == 'databricks-claude-y' else 404, json={})
-    new_client().post('/api/messages', json={'model': 'system.ai.claude-y'}, headers=AUTH)
-    assert json.loads(upstream['seen'][-1].content)['model'] == 'databricks-claude-y'
+@pytest.mark.parametrize('sent', ['gpt-x', 'databricks-gpt-x', 'system.ai.gpt-x', 'system.ai.databricks-gpt-x'])
+def test_model_always_sent_with_system_ai_prefix(upstream, sent):
+    new_client().post('/api/responses', json={'model': sent, 'input': 'hi'}, headers=AUTH)
+    assert len(upstream['seen']) == 1  # no probing
+    assert json.loads(upstream['seen'][0].content)['model'] == 'system.ai.gpt-x'
+    assert upstream['seen'][0].url.path == '/ai-gateway/openai/v1/responses'
+    assert calls() == [('responses', sent, 200)]  # logged under the name the client used
 
 
 def test_dotted_model_id_is_normalised(upstream):
     new_client().post('/api/chat/completions', json={'model': 'gpt-6.1-sol'}, headers=AUTH)
-    assert json.loads(upstream['seen'][-1].content)['model'] == 'gpt-6-1-sol'
+    assert json.loads(upstream['seen'][-1].content)['model'] == 'system.ai.gpt-6-1-sol'
     assert calls() == [('chat', 'gpt-6.1-sol', 200)]

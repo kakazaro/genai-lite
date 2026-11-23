@@ -45,7 +45,6 @@ async def _authorize(request: Request, anthropic=False):
 
 
 PREFIXES = ('system.ai.databricks-', 'system.ai.', 'databricks-')
-_routes = {}  # bare model id -> name Databricks serves; ponytail: in-memory, never expires until restart
 
 
 def _strip(name):
@@ -55,32 +54,6 @@ def _strip(name):
 def _bare(model):
     """Strip any prefix and turn '.'/' ' into '-' (OpenWebUI's find_model_id_from_alias, minus MODEL_ALIAS)."""
     return _strip(model.strip()).replace('.', '-').replace(' ', '-')
-
-
-async def _usable(token, name):
-    """Real tiny chat completion, like r_gen_ai: deprecated endpoints still exist but answer 403."""
-    body = {'model': name, 'messages': [{'role': 'user', 'content': 'Reply with OK.'}], 'max_tokens': 16}
-    try:
-        resp = await client.post(config.DATABRICKS_URL + UPSTREAM['chat'], json=body, headers={'authorization': f'Bearer {token}'})
-    except httpx.HTTPError:
-        return False, False
-    return resp.is_success, resp.status_code == 401
-
-
-async def _upstream_model(token, model):
-    """Bare id -> raw, databricks-<id> or system.ai.<id> (last one unchecked), as the GenAI proxy does."""
-    bare = _bare(model)
-    if bare in _routes:
-        return _routes[bare]
-    for name in (bare, f'databricks-{bare}'):
-        ok, unauthorized = await _usable(token, name)
-        if ok:
-            _routes[bare] = name
-            return name
-        if unauthorized:  # says nothing about naming
-            return f'system.ai.{bare}'
-    _routes[bare] = f'system.ai.{bare}'
-    return _routes[bare]
 
 
 def _model(body: bytes):
@@ -110,8 +83,8 @@ async def _forward(request: Request, api: str, path=None, log=True):
     body = await request.body()
     model = _model(body)
     if model != 'unknown':
-        upstream_model = await _upstream_model(token, model)
-        if upstream_model != model:  # also covers alias/dot normalisation
+        upstream_model = f'system.ai.{_bare(model)}'
+        if upstream_model != model:
             body = json.dumps({**json.loads(body), 'model': upstream_model}).encode()
     headers = {k: v for k in FORWARD_HEADERS if (v := request.headers.get(k))}
     headers['authorization'] = f'Bearer {token}'
