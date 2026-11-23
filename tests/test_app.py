@@ -163,7 +163,7 @@ def test_forwards_to_databricks_and_logs(upstream, route, api, path):
     headers = {'x-api-key': 'test-token', 'anthropic-version': '2023-06-01'}
     r = new_client().post(route, json=body, headers=headers)
     assert r.status_code == 200 and r.json() == {'ok': True}
-    req = upstream['seen'][0]
+    req = upstream['seen'][-1]
     assert str(req.url) == f'https://dbx.test{path}'
     assert req.headers['authorization'] == 'Bearer ms-token'
     assert req.headers['anthropic-version'] == '2023-06-01'
@@ -307,7 +307,7 @@ def test_anthropic_errors_use_anthropic_shape(upstream, monkeypatch):
 def test_count_tokens_forwarded_not_logged(upstream):
     r = new_client().post('/api/v1/messages/count_tokens', json={'model': 'm'}, headers=AUTH)
     assert r.status_code == 200
-    assert str(upstream['seen'][0].url) == 'https://dbx.test/ai-gateway/anthropic/v1/messages/count_tokens'
+    assert str(upstream['seen'][-1].url) == 'https://dbx.test/ai-gateway/anthropic/v1/messages/count_tokens'
     assert calls() == []
 
 
@@ -334,3 +334,26 @@ def test_openwebui_style_routes_without_v1(upstream, route, api):
     assert new_client().post(route, json={'model': 'm'}, headers=AUTH).status_code == 200
     assert calls() == [(api, 'm', 200)]
     assert new_client().get('/api/models', headers=AUTH).status_code == 200
+
+
+def test_model_prefix_probe_falls_back_to_unity_catalog(upstream):
+    def handler(req):
+        model = json.loads(req.content)['model']
+        return httpx.Response(200 if model == 'system.ai.gpt-x' else 403, json={'ok': True})
+
+    upstream['handler'] = handler
+    r = new_client().post('/api/responses', json={'model': 'gpt-x', 'input': 'hi'}, headers=AUTH)
+    assert r.status_code == 200
+    sent = [json.loads(q.content)['model'] for q in upstream['seen']]
+    assert sent == ['gpt-x', 'databricks-gpt-x', 'system.ai.gpt-x']
+    assert upstream['seen'][-1].url.path == '/ai-gateway/openai/v1/responses'
+    assert calls() == [('responses', 'gpt-x', 200)]  # logged under the name the client used
+    # cached: the next call does not probe again
+    new_client().post('/api/responses', json={'model': 'gpt-x'}, headers=AUTH)
+    assert len(upstream['seen']) == 4
+
+
+def test_model_prefix_probe_prefers_databricks_prefix_and_strips_given_prefix(upstream):
+    upstream['handler'] = lambda req: httpx.Response(200 if json.loads(req.content)['model'] == 'databricks-claude-y' else 404, json={})
+    new_client().post('/api/messages', json={'model': 'system.ai.claude-y'}, headers=AUTH)
+    assert json.loads(upstream['seen'][-1].content)['model'] == 'databricks-claude-y'
