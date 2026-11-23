@@ -1,0 +1,36 @@
+from pathlib import Path
+from typing import Literal
+
+from fastapi import Depends, FastAPI, Query
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
+
+from app import auth, config, db, proxy
+
+db.init()
+
+app = FastAPI(title='genai-lite', docs_url='/api/docs', openapi_url='/api/openapi.json', redoc_url=None)
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=config.SESSION_SECRET,
+    session_cookie='session',
+    max_age=365 * 24 * 3600,
+    same_site='lax',
+    https_only=True,
+)
+app.include_router(auth.router)
+app.include_router(proxy.router)
+
+
+@app.get('/api/stats', dependencies=[Depends(auth.require_session)])
+def stats(
+    start: int = Query(alias='from'),
+    end: int = Query(alias='to'),
+    bucket: Literal['hour', 'day'] = 'hour',
+    tz: int = 0,
+):
+    return db.stats(start, end, bucket, tz)
+
+
+# Must stay last so the /api routes win.
+app.mount('/', StaticFiles(directory=Path(__file__).parent / 'static', html=True), name='static')

@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="light dark" />
+		<title>genai-lite</title>
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+		<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+		<style>
+			:root {
+				--paper: #f0ebe0;
+				--panel: #f7f3ea;
+				--ink: #1c1a16;
+				--muted: #6f695c;
+				--rule: #cfc7b4;
+				--accent: #d9411b;
+				--accent-ink: #fff8f0;
+				--s1: #d9411b;
+				--s2: #1f5f8b;
+				--s3: #c99a17;
+				--s4: #3b7d4f;
+				--s5: #7a4a8c;
+				--s6: #1c1a16;
+				--grain: 0.05;
+			}
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--paper: #14130f;
+					--panel: #1b1914;
+					--ink: #ece6d8;
+					--muted: #9a9382;
+					--rule: #34312a;
+					--accent: #ff6a3d;
+					--accent-ink: #14130f;
+					--s1: #ff6a3d;
+					--s2: #5fb0e6;
+					--s3: #f0c044;
+					--s4: #6fcf8b;
+					--s5: #c08fe0;
+					--s6: #ece6d8;
+					--grain: 0.08;
+				}
+			}
+			* { box-sizing: border-box; }
+			body {
+				margin: 0;
+				background: var(--paper);
+				color: var(--ink);
+				font-family: 'DM Mono', ui-monospace, Menlo, monospace;
+				font-size: 14px;
+				line-height: 1.5;
+				min-height: 100vh;
+			}
+			body::before {
+				content: '';
+				position: fixed;
+				inset: 0;
+				pointer-events: none;
+				opacity: var(--grain);
+				background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+			}
+			.wrap { position: relative; max-width: 1080px; margin: 0 auto; padding: 1.25rem 1.25rem 4rem; }
+			header {
+				display: flex;
+				justify-content: space-between;
+				align-items: flex-end;
+				gap: 1rem;
+				flex-wrap: wrap;
+				padding-bottom: 0.75rem;
+				border-bottom: 2px solid var(--ink);
+			}
+			h1 {
+				margin: 0;
+				font-family: 'Instrument Serif', Georgia, serif;
+				font-weight: 400;
+				font-size: clamp(2.6rem, 9vw, 4.5rem);
+				line-height: 0.9;
+				letter-spacing: -0.02em;
+			}
+			h1 i { color: var(--accent); }
+			#user { display: flex; align-items: center; gap: 0.75rem; color: var(--muted); }
+			.btn {
+				font: inherit;
+				padding: 0.55rem 1rem;
+				border: 1px solid var(--ink);
+				border-radius: 0;
+				background: transparent;
+				color: var(--ink);
+				cursor: pointer;
+				text-decoration: none;
+				text-transform: uppercase;
+				letter-spacing: 0.08em;
+				font-size: 12px;
+				transition: background 0.15s, color 0.15s, transform 0.15s;
+			}
+			.btn:hover { background: var(--ink); color: var(--paper); }
+			.btn:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+			.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+			.btn.primary:hover { transform: translate(-2px, -2px); box-shadow: 3px 3px 0 var(--ink); background: var(--accent); color: var(--accent-ink); }
+			#signed-out { padding: 18vh 0 0; }
+			#signed-out p { max-width: 34ch; color: var(--muted); margin: 0 0 1.5rem; font-size: 15px; }
+			.base { margin: 1.25rem 0; display: grid; gap: 0.35rem; color: var(--muted); font-size: 12px; }
+			.base code { color: var(--ink); background: var(--panel); border: 1px solid var(--rule); padding: 0.15rem 0.5rem; word-break: break-all; }
+			form { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: flex-end; margin: 1.25rem 0; }
+			label { display: grid; gap: 0.2rem; font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+			input, select {
+				font: inherit;
+				font-size: 13px;
+				color: var(--ink);
+				background: var(--panel);
+				border: 1px solid var(--rule);
+				border-radius: 0;
+				padding: 0.45rem 0.6rem;
+			}
+			.stat { display: flex; align-items: baseline; gap: 0.75rem; border-top: 1px solid var(--rule); padding-top: 1rem; }
+			.stat strong { font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; font-size: clamp(3.5rem, 14vw, 6rem); line-height: 0.9; }
+			.stat span { color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; font-size: 11px; }
+			.chart { position: relative; height: 320px; margin: 1rem 0; padding: 0.75rem; background: var(--panel); border: 1px solid var(--rule); }
+			table { width: 100%; border-collapse: collapse; margin-top: 1.5rem; }
+			th { text-align: left; font-size: 11px; font-weight: 400; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+			th:last-child, td:last-child { text-align: right; }
+			td, th { padding: 0.5rem 0.25rem; border-bottom: 1px solid var(--rule); }
+			td:first-child::before { content: ''; display: inline-block; width: 0.7rem; height: 0.7rem; margin-right: 0.6rem; background: var(--dot, var(--ink)); }
+			.empty { color: var(--muted); padding: 2rem 0; text-align: center; }
+			main:not([hidden]) > * { animation: rise 0.5s both; }
+			main:not([hidden]) > *:nth-child(2) { animation-delay: 0.06s; }
+			main:not([hidden]) > *:nth-child(3) { animation-delay: 0.12s; }
+			main:not([hidden]) > *:nth-child(4) { animation-delay: 0.18s; }
+			main:not([hidden]) > *:nth-child(5) { animation-delay: 0.24s; }
+			@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+			@media (prefers-reduced-motion: reduce) { main > * { animation: none !important; } }
+			@media (max-width: 480px) {
+				form label, form select, form .btn { width: 100%; }
+				input, select { width: 100%; }
+				.chart { height: 260px; }
+			}
+		</style>
+	</head>
+	<body>
+		<div class="wrap">
+			<header>
+				<h1>genai<i>-</i>lite</h1>
+				<div id="user"></div>
+			</header>
+			<main id="signed-out" hidden>
+				<p>One Microsoft login, stored on the server. Sign in to see your API call log.</p>
+				<a class="btn primary" href="/api/auth/login">Sign in with Microsoft</a>
+			</main>
+			<main id="signed-in" hidden>
+				<div class="base">
+					<div>OpenAI base URL <code id="base"></code></div>
+					<div>Anthropic base URL <code id="base-anthropic"></code></div>
+				</div>
+				<form id="filters">
+					<label>From <input type="datetime-local" id="from" required /></label>
+					<label>To <input type="datetime-local" id="to" required /></label>
+					<label>
+						Group
+						<select id="bucket">
+							<option value="hour">By hour</option>
+							<option value="day">By day</option>
+						</select>
+					</label>
+					<button class="btn primary">Show</button>
+				</form>
+				<div class="stat"><strong id="total">0</strong><span>calls in range</span></div>
+				<div class="chart"><canvas id="chart"></canvas></div>
+				<table>
+					<thead><tr><th>Model</th><th>Calls</th></tr></thead>
+					<tbody id="models"></tbody>
+				</table>
+				<div class="empty" id="empty" hidden>No calls in this range.</div>
+			</main>
+		</div>
+		<script>
+			const $ = (id) => document.getElementById(id);
+			const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+			const color = (i) => css(`--s${(i % 6) + 1}`);
+			let chart;
+			let last = null;
+
+			const toLocalInput = (d) => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+			const toUnix = (value) => Math.floor(new Date(value).getTime() / 1000);
+
+			async function init() {
+				const me = await (await fetch('/api/auth/me')).json();
+				if (!me.logged_in) {
+					$('signed-out').hidden = false;
+					return;
+				}
+				const name = document.createElement('span');
+				name.textContent = me.name;
+				const logout = document.createElement('button');
+				logout.className = 'btn';
+				logout.textContent = 'Log out';
+				logout.onclick = async () => {
+					if (!confirm('Log out? The API stops working until you sign in again.')) return;
+					await fetch('/api/auth/logout', { method: 'POST' });
+					location.reload();
+				};
+				$('user').append(name, logout);
+				$('base').textContent = `${location.origin}/api/v1`;
+				$('base-anthropic').textContent = `${location.origin}/api`;
+				const now = new Date();
+				$('to').value = toLocalInput(now);
+				$('from').value = toLocalInput(new Date(now - 24 * 3600 * 1000));
+				$('signed-in').hidden = false;
+				load();
+			}
+
+			async function load() {
+				const params = new URLSearchParams({
+					from: toUnix($('from').value),
+					to: toUnix($('to').value),
+					bucket: $('bucket').value,
+					tz: -new Date().getTimezoneOffset()
+				});
+				const r = await fetch(`/api/stats?${params}`);
+				if (r.status === 401) return location.reload();
+				last = await r.json();
+				render();
+			}
+
+			function render() {
+				const { buckets, total } = last;
+				const labels = [...new Set(buckets.map((b) => b.bucket))];
+				const models = [...new Set(buckets.map((b) => b.model))];
+				const ink = css('--ink');
+				const muted = css('--muted');
+				const rule = css('--rule');
+				const datasets = models.map((m, i) => ({
+					label: m,
+					backgroundColor: color(i),
+					data: labels.map((l) => buckets.find((b) => b.bucket === l && b.model === m)?.count ?? 0)
+				}));
+				chart?.destroy();
+				chart = new Chart($('chart'), {
+					type: 'bar',
+					data: { labels, datasets },
+					options: {
+						maintainAspectRatio: false,
+						animation: { duration: 400 },
+						font: { family: "'DM Mono', monospace" },
+						plugins: { legend: { labels: { color: ink, boxWidth: 12, boxHeight: 12, font: { family: "'DM Mono', monospace", size: 11 } } } },
+						scales: {
+							x: { stacked: true, grid: { display: false }, ticks: { color: muted, maxRotation: 60, font: { size: 10 } }, border: { color: ink } },
+							y: { stacked: true, beginAtZero: true, grid: { color: rule }, ticks: { color: muted, precision: 0 }, border: { display: false } }
+						}
+					}
+				});
+				$('total').textContent = total;
+				$('empty').hidden = total > 0;
+				$('models').replaceChildren(
+					...models.map((m, i) => {
+						const tr = document.createElement('tr');
+						for (const text of [m, buckets.filter((b) => b.model === m).reduce((s, b) => s + b.count, 0)]) {
+							const td = document.createElement('td');
+							td.textContent = text;
+							tr.append(td);
+						}
+						tr.firstChild.style.setProperty('--dot', color(i));
+						return tr;
+					})
+				);
+			}
+
+			$('filters').onsubmit = (e) => {
+				e.preventDefault();
+				load();
+			};
+			matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => last && render());
+			init();
+		</script>
+	</body>
+</html>
