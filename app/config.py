@@ -21,6 +21,8 @@ MS_TENANT_ID = os.environ['MS_TENANT_ID']
 MS_REDIRECT_URI = os.environ['MS_REDIRECT_URI']
 # MSAL adds these itself and rejects them if passed explicitly.
 MS_SCOPES = [s for s in os.environ['MS_SCOPE'].split() if s not in ('openid', 'profile', 'offline_access')]
+if not MS_SCOPES:
+    raise RuntimeError('MS_SCOPE needs a resource scope such as api://<databricks-app-id>/.default')
 ALLOWED_EMAIL = os.environ['ALLOWED_EMAIL']
 DATABRICKS_URL = os.environ['DATABRICKS_URL'].rstrip('/')
 API_TOKEN = os.environ['API_TOKEN']

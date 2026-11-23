@@ -54,7 +54,7 @@ class FakeMsal:
     def __init__(self, email):
         self.email = email
 
-    def initiate_auth_code_flow(self, scopes, redirect_uri=None):
+    def initiate_auth_code_flow(self, scopes, redirect_uri=None, prompt=None):
         return {'auth_uri': 'https://login.example/authorize', 'state': 'st'}
 
     def acquire_token_by_auth_code_flow(self, flow, auth_response):
@@ -258,3 +258,68 @@ def test_me_reports_logged_out_when_token_refresh_fails(monkeypatch):
     assert client.get('/api/auth/me').json() == {'logged_in': False}
     monkeypatch.setattr(auth, 'get_access_token', lambda: 'tok')
     assert client.get('/api/auth/me').json()['logged_in'] is True
+
+
+def test_callback_state_mismatch_redirects_home(monkeypatch):
+    class Bad(FakeMsal):
+        def acquire_token_by_auth_code_flow(self, flow, auth_response):
+            raise ValueError('state mismatch')
+
+    client = new_client()
+    monkeypatch.setattr(auth, '_new_app', lambda cache=None: Bad('x'))
+    client.get('/api/auth/login', follow_redirects=False)
+    r = client.get('/api/auth/callback?code=c&state=other', follow_redirects=False)
+    assert r.status_code == 307 and r.headers['location'] == '/'
+
+
+def test_login_asks_microsoft_to_choose_account(monkeypatch):
+    seen = {}
+
+    class Spy(FakeMsal):
+        def initiate_auth_code_flow(self, scopes, redirect_uri=None, prompt=None):
+            seen['prompt'] = prompt
+            return super().initiate_auth_code_flow(scopes, redirect_uri)
+
+    monkeypatch.setattr(auth, '_new_app', lambda cache=None: Spy('x'))
+    new_client().get('/api/auth/login', follow_redirects=False)
+    assert seen['prompt'] == 'select_account'
+
+
+def test_midstream_failure_updates_logged_status(upstream):
+    class Dies(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b'data: 1\n\n'
+            raise httpx.ReadError('cut')
+
+    upstream['handler'] = lambda req: httpx.Response(200, stream=Dies())
+    with pytest.raises(Exception):
+        new_client().post('/api/v1/chat/completions', json={'model': 'm'}, headers=AUTH)
+    assert calls() == [('chat', 'm', 502)]
+
+
+def test_anthropic_errors_use_anthropic_shape(upstream, monkeypatch):
+    monkeypatch.setattr(auth, 'get_access_token', lambda: None)
+    r = new_client().post('/api/v1/messages', json={'model': 'm'}, headers=AUTH)
+    assert r.status_code == 401
+    assert r.json()['type'] == 'error' and 'Microsoft login required' in r.json()['error']['message']
+
+
+def test_count_tokens_forwarded_not_logged(upstream):
+    r = new_client().post('/api/v1/messages/count_tokens', json={'model': 'm'}, headers=AUTH)
+    assert r.status_code == 200
+    assert str(upstream['seen'][0].url) == 'https://dbx.test/ai-gateway/anthropic/v1/messages/count_tokens'
+    assert calls() == []
+
+
+def test_docs_not_public():
+    assert new_client().get('/api/docs').status_code == 404
+
+
+def test_config_rejects_scope_without_resource(monkeypatch):
+    import importlib
+
+    monkeypatch.setenv('MS_SCOPE', 'openid profile')
+    with pytest.raises(RuntimeError):
+        importlib.reload(config)
+    monkeypatch.setenv('MS_SCOPE', 'openid profile offline_access api://databricks/.default')
+    importlib.reload(config)

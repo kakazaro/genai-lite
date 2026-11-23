@@ -64,7 +64,7 @@ def require_session(request: Request):
 
 @router.get('/login')
 def login(request: Request):
-    flow = _new_app().initiate_auth_code_flow(config.MS_SCOPES, redirect_uri=config.MS_REDIRECT_URI)
+    flow = _new_app().initiate_auth_code_flow(config.MS_SCOPES, redirect_uri=config.MS_REDIRECT_URI, prompt='select_account')
     request.session['flow'] = flow
     return RedirectResponse(flow['auth_uri'])
 
@@ -75,7 +75,10 @@ def callback(request: Request):
     if not flow:
         return RedirectResponse('/')
     cache = msal.SerializableTokenCache()
-    result = _new_app(cache).acquire_token_by_auth_code_flow(flow, dict(request.query_params))
+    try:
+        result = _new_app(cache).acquire_token_by_auth_code_flow(flow, dict(request.query_params))
+    except ValueError:  # state mismatch: stale callback or a second login tab
+        return RedirectResponse('/')
     if 'error' in result:
         raise HTTPException(400, result.get('error_description') or result['error'])
     claims = result.get('id_token_claims') or {}

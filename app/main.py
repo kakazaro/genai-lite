@@ -9,7 +9,7 @@ from app import auth, config, db, proxy
 
 db.init()
 
-app = FastAPI(title='genai-lite', docs_url='/api/docs', openapi_url='/api/openapi.json', redoc_url=None)
+app = FastAPI(title='genai-lite', docs_url=None, openapi_url=None, redoc_url=None)
 app.add_middleware(
     SessionMiddleware,
     secret_key=config.SESSION_SECRET,

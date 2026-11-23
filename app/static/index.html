@@ -220,13 +220,30 @@
 				});
 				const r = await fetch(`/api/stats?${params}`);
 				if (r.status === 401) return location.reload();
-				last = await r.json();
+				if (!r.ok) {
+					$('empty').textContent = `Could not load stats (HTTP ${r.status}).`;
+					$('empty').hidden = false;
+					return;
+				}
+				last = { ...(await r.json()), params };
 				render();
+			}
+
+			// Every bucket in the range, so quiet hours/days show as zero (same fixed offset the server used).
+			function allLabels(params, buckets) {
+				const step = params.get('bucket') === 'day' ? 86400 : 3600;
+				const off = Number(params.get('tz')) * 60;
+				const out = [];
+				for (let t = Math.floor((Number(params.get('from')) + off) / step) * step; t < Number(params.get('to')) + off && out.length < 1000; t += step) {
+					const iso = new Date(t * 1000).toISOString();
+					out.push(step === 86400 ? iso.slice(0, 10) : `${iso.slice(0, 10)} ${iso.slice(11, 13)}:00`);
+				}
+				return out.length < 1000 ? out : [...new Set(buckets.map((b) => b.bucket))];
 			}
 
 			function render() {
 				const { buckets, total } = last;
-				const labels = [...new Set(buckets.map((b) => b.bucket))];
+				const labels = allLabels(last.params, buckets);
 				const models = [...new Set(buckets.map((b) => b.model))];
 				const ink = css('--ink');
 				const muted = css('--muted');
@@ -252,6 +269,7 @@
 					}
 				});
 				$('total').textContent = total;
+				$('empty').textContent = 'No calls in this range.';
 				$('empty').hidden = total > 0;
 				$('models').replaceChildren(
 					...models.map((m, i) => {

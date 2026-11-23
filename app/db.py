@@ -48,10 +48,16 @@ def kv_delete(key):
 
 def log_call(api, model, status, ts=None):
     with closing(connect()) as conn, conn:
-        conn.execute(
+        cur = conn.execute(
             'INSERT INTO calls (ts, api, model, status) VALUES (?, ?, ?, ?)',
             (int(time.time()) if ts is None else ts, api, model, status),
         )
+    return cur.lastrowid
+
+
+def set_call_status(call_id, status):
+    with closing(connect()) as conn, conn:
+        conn.execute('UPDATE calls SET status = ? WHERE id = ?', (status, call_id))
 
 
 def stats(start, end, bucket, tz_minutes):
