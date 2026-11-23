@@ -48,6 +48,20 @@ PREFIXES = ('system.ai.databricks-', 'system.ai.', 'databricks-')
 _routes = {}  # bare model id -> name Databricks serves; ponytail: in-memory, never expires until restart
 
 
+def _strip(name):
+    return next((name[len(p):] for p in PREFIXES if name.startswith(p)), name)
+
+
+def _bare(model):
+    """OpenWebUI's find_model_id_from_alias: MODEL_ALIAS map, else strip prefix and '.'/' ' -> '-'."""
+    alias = model.strip()
+    aliases = {str(k).lower(): str(v) for k, v in config.MODEL_ALIAS.items()}
+    for key in (alias.lower(), _strip(alias).lower()):
+        if key in aliases:
+            return _strip(aliases[key])
+    return _strip(alias).replace('.', '-').replace(' ', '-')
+
+
 async def _usable(token, name):
     """Real tiny chat completion, like r_gen_ai: deprecated endpoints still exist but answer 403."""
     body = {'model': name, 'messages': [{'role': 'user', 'content': 'Reply with OK.'}], 'max_tokens': 16}
@@ -60,7 +74,7 @@ async def _usable(token, name):
 
 async def _upstream_model(token, model):
     """Bare id -> raw, databricks-<id> or system.ai.<id> (last one unchecked), as the GenAI proxy does."""
-    bare = next((model[len(p):] for p in PREFIXES if model.startswith(p)), model)
+    bare = _bare(model)
     if bare in _routes:
         return _routes[bare]
     for name in (bare, f'databricks-{bare}'):
@@ -102,7 +116,7 @@ async def _forward(request: Request, api: str, path=None, log=True):
     model = _model(body)
     if model != 'unknown':
         upstream_model = await _upstream_model(token, model)
-        if upstream_model != model:
+        if upstream_model != model:  # also covers alias/dot normalisation
             body = json.dumps({**json.loads(body), 'model': upstream_model}).encode()
     headers = {k: v for k in FORWARD_HEADERS if (v := request.headers.get(k))}
     headers['authorization'] = f'Bearer {token}'
