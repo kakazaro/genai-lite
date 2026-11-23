@@ -124,6 +124,13 @@
 			th:last-child, td:last-child { text-align: right; }
 			td, th { padding: 0.5rem 0.25rem; border-bottom: 1px solid var(--rule); }
 			td:first-child::before { content: ''; display: inline-block; width: 0.7rem; height: 0.7rem; margin-right: 0.6rem; background: var(--dot, var(--ink)); }
+			.card { margin-top: 2.5rem; border-top: 2px solid var(--ink); padding-top: 1rem; }
+			.card h2 { margin: 0 0 0.25rem; font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; font-size: 2rem; }
+			.hint { color: var(--muted); font-size: 12px; margin: 0; }
+			#model-list { list-style: none; padding: 0; margin: 0; }
+			#model-list li { display: flex; justify-content: space-between; align-items: center; padding: 0.4rem 0.25rem; border-bottom: 1px solid var(--rule); }
+			#model-list button { font: inherit; background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1; }
+			#model-list button:hover { color: var(--accent); }
 			.empty { color: var(--muted); padding: 2rem 0; text-align: center; }
 			main:not([hidden]) > * { animation: rise 0.5s both; }
 			main:not([hidden]) > *:nth-child(2) { animation-delay: 0.06s; }
@@ -173,6 +180,15 @@
 					<tbody id="models"></tbody>
 				</table>
 				<div class="empty" id="empty" hidden>No calls in this range.</div>
+				<section class="card">
+					<h2>Models</h2>
+					<p class="hint">Listed by <code>GET /api/v1/models</code> for client model pickers. Calls to models not listed here still work.</p>
+					<form id="model-form">
+						<label>Model id <input id="model-id" placeholder="gpt-6.1-sol" required autocomplete="off" /></label>
+						<button class="btn primary">Add</button>
+					</form>
+					<ul id="model-list"></ul>
+				</section>
 			</main>
 		</div>
 		<script>
@@ -209,6 +225,7 @@
 				$('from').value = toLocalInput(new Date(now - 24 * 3600 * 1000));
 				$('signed-in').hidden = false;
 				load();
+				models('GET');
 			}
 
 			async function load() {
@@ -284,6 +301,36 @@
 					})
 				);
 			}
+
+			async function models(method, query = '', body) {
+				const r = await fetch(`/api/model-list${query}`, {
+					method,
+					headers: body ? { 'Content-Type': 'application/json' } : {},
+					body: body && JSON.stringify(body)
+				});
+				if (r.status === 401) return location.reload();
+				if (!r.ok) return;
+				const list = await r.json();
+				$('model-list').replaceChildren(
+					...list.map((id) => {
+						const li = document.createElement('li');
+						const name = document.createElement('span');
+						name.textContent = id;
+						const del = document.createElement('button');
+						del.textContent = '×';
+						del.title = `Remove ${id}`;
+						del.onclick = () => models('DELETE', `?id=${encodeURIComponent(id)}`);
+						li.append(name, del);
+						return li;
+					})
+				);
+			}
+
+			$('model-form').onsubmit = async (e) => {
+				e.preventDefault();
+				await models('POST', '', { id: $('model-id').value });
+				$('model-id').value = '';
+			};
 
 			$('filters').onsubmit = (e) => {
 				e.preventDefault();

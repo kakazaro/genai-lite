@@ -122,14 +122,6 @@ async def count_tokens(request: Request):
 
 @router.get('/models')
 async def models(request: Request):
-    token, err = await _authorize(request)
-    if err:
-        return err
-    try:
-        resp = await client.get(f'{config.DATABRICKS_URL}/api/2.0/serving-endpoints', headers={'authorization': f'Bearer {token}'})
-    except httpx.HTTPError as e:
-        return _error(502, f'Databricks request failed: {e!r}')
-    if resp.status_code != 200:
-        return Response(resp.content, status_code=resp.status_code, media_type=resp.headers.get('content-type'))
-    endpoints = resp.json().get('endpoints', [])
-    return {'object': 'list', 'data': [{'id': e['name'], 'object': 'model', 'owned_by': 'databricks'} for e in endpoints]}
+    if not _api_token_ok(request):
+        return _error(401, 'Invalid API token')
+    return {'object': 'list', 'data': [{'id': m, 'object': 'model', 'owned_by': 'databricks'} for m in db.models_get()]}

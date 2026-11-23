@@ -29,11 +29,14 @@ Every route is served under both `/api/v1/...` and `/api/...` (OpenWebUI style, 
 | `POST /api/v1/responses` | `.../ai-gateway/openai/v1/responses` |
 | `POST /api/v1/messages` | `.../ai-gateway/anthropic/v1/messages` |
 | `POST /api/v1/messages/count_tokens` | `.../ai-gateway/anthropic/v1/messages/count_tokens` (not logged) |
-| `GET /api/v1/models` | `.../api/2.0/serving-endpoints`, mapped to OpenAI list shape |
+| `GET /api/v1/models` | none: returns the hand-kept list (`kv` key `models`) in OpenAI shape; Databricks' serving-endpoints list needs workspace access this token lacks |
 
 - Auth: `Authorization: Bearer <API_TOKEN>` or `x-api-key`. Wrong/missing → 401. No Microsoft login → 401 with a sign-in hint. Token refresh network error → 502. None of these are logged.
 - Model naming (OpenWebUI `find_model_id_from_alias` without `MODEL_ALIAS`): the client's id has any `databricks-`/`system.ai.` prefix stripped and `.`/spaces turned into `-`, then the prefix `system.ai.` is always added (`gpt-6.1-sol` → `system.ai.gpt-6-1-sol`). The body `model` is rewritten; no probing. Logged model = what the client sent.
 Creates tables, adds `SessionMiddleware` (cookie `session`, Secure, SameSite=Lax, 1 year), includes the auth and proxy routers, serves `GET /api/stats?from=&to=&bucket=hour|day&tz=` and mounts `app/static` at `/` last. OpenAPI/Swagger docs are disabled (the API is private).
+
+## model list (`app/main.py`, `app/db.py`)
+`GET/POST/DELETE /api/model-list` (session required; POST `{id}`, DELETE `?id=`) edit a JSON list in `kv.models`; ids are trimmed and a duplicate is stored once (exact match). The dashboard's Models card uses it; ids are returned as typed by `GET /api/v1/models`.
 
 ## frontend (`app/static/index.html`)
 Calls `/api/auth/me` (which also checks the stored token can still refresh; if not it reports logged out so the page offers sign-in); shows "Sign in with Microsoft" or the user name + Log out (confirms, since logout is global). Signed in: API base URLs, from/to (default last 24 h), hour/day toggle, stacked Chart.js bar chart per model (Chart.js is vendored as `app/static/chart.umd.min.js`, fonts still come from Google Fonts), total and per-model table. Sends `tz = -getTimezoneOffset()`. Style: warm paper / ink, DM Mono + Instrument Serif (Google Fonts CDN), follows `prefers-color-scheme`; chart colours come from the `--s1..--s6` CSS variables. Server data is rendered with `textContent` only.

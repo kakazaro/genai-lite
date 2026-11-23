@@ -222,18 +222,29 @@ def test_non_json_body_logged_as_unknown(upstream, content):
     assert calls() == [('chat', 'unknown', 200)]
 
 
-def test_models_maps_serving_endpoints(upstream):
-    upstream['handler'] = lambda req: httpx.Response(200, json={'endpoints': [{'name': 'databricks-claude'}, {'name': 'gpt-x'}]})
+def test_models_endpoint_returns_saved_list_without_calling_databricks(upstream):
+    db.models_add('gpt-6.1-sol')
     r = new_client().get('/api/v1/models', headers=AUTH)
-    assert str(upstream['seen'][0].url) == 'https://dbx.test/api/2.0/serving-endpoints'
-    assert r.json() == {
-        'object': 'list',
-        'data': [
-            {'id': 'databricks-claude', 'object': 'model', 'owned_by': 'databricks'},
-            {'id': 'gpt-x', 'object': 'model', 'owned_by': 'databricks'},
-        ],
-    }
-    assert calls() == []
+    assert r.json() == {'object': 'list', 'data': [{'id': 'gpt-6.1-sol', 'object': 'model', 'owned_by': 'databricks'}]}
+    assert new_client().get('/api/models', headers=AUTH).status_code == 200
+    assert new_client().get('/api/v1/models').status_code == 401
+    assert upstream['seen'] == [] and calls() == []
+
+
+def test_model_list_crud_dedupes_and_needs_session(monkeypatch):
+    anon = new_client()
+    assert anon.get('/api/model-list').status_code == 401
+    assert anon.post('/api/model-list', json={'id': 'x'}).status_code == 401
+    client = new_client()
+    sign_in(client, monkeypatch)
+    assert client.get('/api/model-list').json() == []
+    client.post('/api/model-list', json={'id': ' gpt-6.1-sol '})
+    client.post('/api/model-list', json={'id': 'gpt-6.1-sol'})
+    r = client.post('/api/model-list', json={'id': 'claude-x'})
+    assert r.json() == ['gpt-6.1-sol', 'claude-x']
+    assert client.post('/api/model-list', json={'id': '   '}).status_code == 422
+    assert client.delete('/api/model-list', params={'id': 'gpt-6.1-sol'}).json() == ['claude-x']
+    assert client.get('/api/model-list').json() == ['claude-x']
 
 
 def test_root_serves_dashboard():

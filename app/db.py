@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import time
 from contextlib import closing
@@ -58,6 +59,24 @@ def log_call(api, model, status, ts=None):
 def set_call_status(call_id, status):
     with closing(connect()) as conn, conn:
         conn.execute('UPDATE calls SET status = ? WHERE id = ?', (status, call_id))
+
+
+def models_get():
+    return json.loads(kv_get('models') or '[]')
+
+
+def models_add(model_id):
+    models = models_get()
+    if model_id not in models:
+        models.append(model_id)
+        kv_set('models', json.dumps(models))
+    return models
+
+
+def models_remove(model_id):
+    models = [m for m in models_get() if m != model_id]
+    kv_set('models', json.dumps(models))
+    return models
 
 
 def stats(start, end, bucket, tz_minutes):
