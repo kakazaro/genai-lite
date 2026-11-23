@@ -1,0 +1,243 @@
+import gzip
+import json
+from contextlib import closing
+from datetime import datetime, timezone
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app import auth, config, db, proxy
+from app.main import app
+
+T0 = int(datetime(2026, 11, 23, 0, 30, tzinfo=timezone.utc).timestamp())
+
+
+def test_config_derived_values():
+    assert config.MS_SCOPES == ['api://databricks/.default']
+    assert config.DATABRICKS_URL == 'https://dbx.test'
+    assert config.PUBLIC_URL == 'https://lite.test:3333'
+
+
+def test_kv_roundtrip():
+    assert db.kv_get('a') is None
+    db.kv_set('a', '1')
+    db.kv_set('a', '2')
+    assert db.kv_get('a') == '2'
+    db.kv_delete('a')
+    assert db.kv_get('a') is None
+
+
+def test_stats_buckets_by_hour_and_day_with_tz():
+    db.log_call('chat', 'm1', 200, ts=T0)  # 00:30 UTC
+    db.log_call('chat', 'm1', 200, ts=T0 + 600)  # 00:40 UTC
+    db.log_call('messages', 'm2', 429, ts=T0 + 3600)  # 01:30 UTC
+    db.log_call('chat', 'm1', 200, ts=T0 + 2 * 86400)  # outside range
+
+    hourly = db.stats(T0 - 1, T0 + 86400, 'hour', 540)
+    assert hourly == {
+        'total': 3,
+        'buckets': [
+            {'bucket': '2026-11-23 09:00', 'model': 'm1', 'count': 2},
+            {'bucket': '2026-11-23 10:00', 'model': 'm2', 'count': 1},
+        ],
+    }
+
+    daily = db.stats(T0 - 1, T0 + 86400, 'day', -60)
+    assert daily['buckets'] == [
+        {'bucket': '2026-11-22', 'model': 'm1', 'count': 2},
+        {'bucket': '2026-11-23', 'model': 'm2', 'count': 1},
+    ]
+
+
+class FakeMsal:
+    def __init__(self, email):
+        self.email = email
+
+    def initiate_auth_code_flow(self, scopes, redirect_uri=None):
+        return {'auth_uri': 'https://login.example/authorize', 'state': 'st'}
+
+    def acquire_token_by_auth_code_flow(self, flow, auth_response):
+        return {'access_token': 'x', 'id_token_claims': {'preferred_username': self.email, 'name': 'Me Name'}}
+
+
+def new_client():
+    return TestClient(app, base_url='https://testserver')
+
+
+def sign_in(client, monkeypatch, email='me@example.com'):
+    monkeypatch.setattr(auth, '_new_app', lambda cache=None: FakeMsal(email))
+    r = client.get('/api/auth/login', follow_redirects=False)
+    assert r.status_code == 307
+    assert r.headers['location'] == 'https://login.example/authorize'
+    return client.get('/api/auth/callback?code=c&state=st', follow_redirects=False)
+
+
+def test_login_stores_profile_and_me_reports_it(monkeypatch):
+    client = new_client()
+    assert client.get('/api/auth/me').json() == {'logged_in': False}
+    r = sign_in(client, monkeypatch)
+    assert r.status_code == 307 and r.headers['location'] == '/'
+    assert client.get('/api/auth/me').json() == {'logged_in': True, 'name': 'Me Name', 'email': 'me@example.com'}
+    # Another browser without the cookie must sign in itself.
+    assert new_client().get('/api/auth/me').json() == {'logged_in': False}
+
+
+def test_callback_rejects_other_account_and_keeps_login(monkeypatch):
+    client = new_client()
+    sign_in(client, monkeypatch)
+    stored = db.kv_get(auth.CACHE_KEY)
+    other = new_client()
+    r = sign_in(other, monkeypatch, email='intruder@example.com')
+    assert r.status_code == 403
+    assert db.kv_get(auth.CACHE_KEY) == stored
+    assert other.get('/api/auth/me').json() == {'logged_in': False}
+    assert client.get('/api/auth/me').json()['logged_in'] is True
+
+
+def test_callback_without_flow_redirects_home():
+    r = new_client().get('/api/auth/callback?code=c', follow_redirects=False)
+    assert r.status_code == 307 and r.headers['location'] == '/'
+
+
+def test_logout_clears_global_login(monkeypatch):
+    client = new_client()
+    sign_in(client, monkeypatch)
+    assert client.post('/api/auth/logout').json() == {'ok': True}
+    assert db.kv_get(auth.CACHE_KEY) is None
+    assert client.get('/api/auth/me').json() == {'logged_in': False}
+
+
+def test_get_access_token_none_without_login():
+    assert auth.get_access_token() is None
+
+
+def test_stats_requires_session(monkeypatch):
+    client = new_client()
+    assert client.get(f'/api/stats?from={T0}&to={T0 + 3600}').status_code == 401
+    sign_in(client, monkeypatch)
+    db.log_call('chat', 'm1', 200, ts=T0)
+    r = client.get(f'/api/stats?from={T0}&to={T0 + 3600}&bucket=hour&tz=0')
+    assert r.status_code == 200
+    assert r.json() == {'total': 1, 'buckets': [{'bucket': '2026-11-23 00:00', 'model': 'm1', 'count': 1}]}
+    assert client.get(f'/api/stats?from={T0}&to={T0 + 3600}&bucket=week').status_code == 422
+
+
+AUTH = {'Authorization': 'Bearer test-token'}
+
+
+@pytest.fixture
+def upstream(monkeypatch):
+    """Route proxy calls to a handler; collect requests in .seen."""
+    monkeypatch.setattr(auth, 'get_access_token', lambda: 'ms-token')
+    state = {'handler': lambda req: httpx.Response(200, json={'ok': True}), 'seen': []}
+
+    def handle(req):
+        state['seen'].append(req)
+        return state['handler'](req)
+
+    monkeypatch.setattr(proxy, 'client', httpx.AsyncClient(transport=httpx.MockTransport(handle)))
+    return state
+
+
+def calls():
+    with closing(db.connect()) as conn:
+        return [tuple(r) for r in conn.execute('SELECT api, model, status FROM calls ORDER BY id')]
+
+
+def test_rejects_missing_or_wrong_token(upstream):
+    client = new_client()
+    assert client.post('/api/v1/chat/completions', json={'model': 'm'}).status_code == 401
+    assert client.post('/api/v1/chat/completions', json={'model': 'm'}, headers={'Authorization': 'Bearer nope'}).status_code == 401
+    assert upstream['seen'] == []
+    assert calls() == []
+
+
+@pytest.mark.parametrize('route, api, path', [
+    ('/api/v1/chat/completions', 'chat', '/ai-gateway/mlflow/v1/chat/completions'),
+    ('/api/v1/responses', 'responses', '/ai-gateway/openai/v1/responses'),
+    ('/api/v1/messages', 'messages', '/ai-gateway/anthropic/v1/messages'),
+])
+def test_forwards_to_databricks_and_logs(upstream, route, api, path):
+    body = {'model': 'claude-x', 'messages': []}
+    headers = {'x-api-key': 'test-token', 'anthropic-version': '2023-06-01'}
+    r = new_client().post(route, json=body, headers=headers)
+    assert r.status_code == 200 and r.json() == {'ok': True}
+    req = upstream['seen'][0]
+    assert str(req.url) == f'https://dbx.test{path}'
+    assert req.headers['authorization'] == 'Bearer ms-token'
+    assert req.headers['anthropic-version'] == '2023-06-01'
+    assert 'x-api-key' not in req.headers
+    assert json.loads(req.content) == body
+    assert calls() == [(api, 'claude-x', 200)]
+
+
+def test_streams_sse_unchanged(upstream):
+    sse = b'data: {"a":1}\n\ndata: [DONE]\n\n'
+    upstream['handler'] = lambda req: httpx.Response(200, headers={'content-type': 'text/event-stream'}, content=sse)
+    r = new_client().post('/api/v1/chat/completions', json={'model': 'm', 'stream': True}, headers=AUTH)
+    assert r.headers['content-type'].startswith('text/event-stream')
+    assert r.content == sse
+
+
+def test_upstream_error_passed_through_and_logged(upstream):
+    upstream['handler'] = lambda req: httpx.Response(429, json={'error': 'slow down'})
+    r = new_client().post('/api/v1/responses', json={'model': 'm'}, headers=AUTH)
+    assert r.status_code == 429 and r.json() == {'error': 'slow down'}
+    assert calls() == [('responses', 'm', 429)]
+
+
+def test_no_ms_login_returns_401_hint(upstream, monkeypatch):
+    monkeypatch.setattr(auth, 'get_access_token', lambda: None)
+    r = new_client().post('/api/v1/chat/completions', json={'model': 'm'}, headers=AUTH)
+    assert r.status_code == 401
+    assert 'https://lite.test:3333' in r.json()['error']['message']
+    assert upstream['seen'] == [] and calls() == []
+
+
+def test_upstream_unreachable_returns_502_and_logs(upstream):
+    def boom(req):
+        raise httpx.ConnectError('boom')
+
+    upstream['handler'] = boom
+    r = new_client().post('/api/v1/messages', json={'model': 'm'}, headers=AUTH)
+    assert r.status_code == 502 and 'error' in r.json()
+    assert calls() == [('messages', 'm', 502)]
+
+
+def test_gzip_upstream_is_decoded(upstream):
+    upstream['handler'] = lambda req: httpx.Response(
+        200, headers={'content-type': 'application/json', 'content-encoding': 'gzip'}, content=gzip.compress(b'{"ok": 1}')
+    )
+    r = new_client().post('/api/v1/chat/completions', json={'model': 'm'}, headers=AUTH)
+    assert 'content-encoding' not in r.headers
+    assert r.json() == {'ok': 1}
+
+
+@pytest.mark.parametrize('content', [b'', b'[1, 2]', b'not json'])
+def test_non_json_body_logged_as_unknown(upstream, content):
+    r = new_client().post('/api/v1/chat/completions', content=content, headers={**AUTH, 'content-type': 'application/json'})
+    assert r.status_code == 200
+    assert upstream['seen'][0].content == content
+    assert calls() == [('chat', 'unknown', 200)]
+
+
+def test_models_maps_serving_endpoints(upstream):
+    upstream['handler'] = lambda req: httpx.Response(200, json={'endpoints': [{'name': 'databricks-claude'}, {'name': 'gpt-x'}]})
+    r = new_client().get('/api/v1/models', headers=AUTH)
+    assert str(upstream['seen'][0].url) == 'https://dbx.test/api/2.0/serving-endpoints'
+    assert r.json() == {
+        'object': 'list',
+        'data': [
+            {'id': 'databricks-claude', 'object': 'model', 'owned_by': 'databricks'},
+            {'id': 'gpt-x', 'object': 'model', 'owned_by': 'databricks'},
+        ],
+    }
+    assert calls() == []
+
+
+def test_root_serves_dashboard():
+    r = new_client().get('/')
+    assert r.status_code == 200
+    assert '<title>genai-lite</title>' in r.text
+    assert new_client().get('/api/nope').status_code == 404
