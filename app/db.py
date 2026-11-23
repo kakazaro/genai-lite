@@ -20,6 +20,16 @@ CREATE INDEX IF NOT EXISTS calls_ts ON calls (ts);
 BUCKET_FORMATS = {'hour': '%Y-%m-%d %H:00', 'day': '%Y-%m-%d'}
 
 
+PREFIXES = ('system.ai.databricks-', 'system.ai.', 'databricks-')
+
+
+def normalize_model(name):
+    """Canonical id: prefix stripped, '.' and spaces -> '-' (OpenWebUI find_model_id_from_alias)."""
+    name = name.strip()
+    name = next((name[len(p):] for p in PREFIXES if name.startswith(p)), name)
+    return name.replace('.', '-').replace(' ', '-')
+
+
 def connect():
     conn = sqlite3.connect(config.DB_PATH)
     conn.row_factory = sqlite3.Row
@@ -29,6 +39,14 @@ def connect():
 def init():
     with closing(connect()) as conn:
         conn.executescript(SCHEMA)
+        # Merge rows logged before ids were normalised (idempotent).
+        for (model,) in conn.execute('SELECT DISTINCT model FROM calls').fetchall():
+            if model != 'unknown' and normalize_model(model) != model:
+                conn.execute('UPDATE calls SET model = ? WHERE model = ?', (normalize_model(model), model))
+        conn.commit()
+        models = [normalize_model(m) for m in json.loads((conn.execute("SELECT value FROM kv WHERE key = 'models'").fetchone() or ['[]'])[0])]
+        conn.execute("INSERT INTO kv (key, value) VALUES ('models', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (json.dumps(list(dict.fromkeys(models))),))
+        conn.commit()
 
 
 def kv_get(key):
@@ -66,6 +84,7 @@ def models_get():
 
 
 def models_add(model_id):
+    model_id = normalize_model(model_id)
     models = models_get()
     if model_id not in models:
         models.append(model_id)
@@ -74,7 +93,7 @@ def models_add(model_id):
 
 
 def models_remove(model_id):
-    models = [m for m in models_get() if m != model_id]
+    models = [m for m in models_get() if m != normalize_model(model_id)]
     kv_set('models', json.dumps(models))
     return models
 

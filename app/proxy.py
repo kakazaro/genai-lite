@@ -44,18 +44,6 @@ async def _authorize(request: Request, anthropic=False):
     return token, None
 
 
-PREFIXES = ('system.ai.databricks-', 'system.ai.', 'databricks-')
-
-
-def _strip(name):
-    return next((name[len(p):] for p in PREFIXES if name.startswith(p)), name)
-
-
-def _bare(model):
-    """Strip any prefix and turn '.'/' ' into '-' (OpenWebUI's find_model_id_from_alias, minus MODEL_ALIAS)."""
-    return _strip(model.strip()).replace('.', '-').replace(' ', '-')
-
-
 def _model(body: bytes):
     try:
         return str(json.loads(body).get('model') or 'unknown')
@@ -83,9 +71,8 @@ async def _forward(request: Request, api: str, path=None, log=True):
     body = await request.body()
     model = _model(body)
     if model != 'unknown':
-        upstream_model = f'system.ai.{_bare(model)}'
-        if upstream_model != model:
-            body = json.dumps({**json.loads(body), 'model': upstream_model}).encode()
+        model = db.normalize_model(model)  # logged and sent under one canonical id
+        body = json.dumps({**json.loads(body), 'model': f'system.ai.{model}'}).encode()
     headers = {k: v for k in FORWARD_HEADERS if (v := request.headers.get(k))}
     headers['authorization'] = f'Bearer {token}'
     upstream_req = client.build_request('POST', config.DATABRICKS_URL + (path or UPSTREAM[api]), content=body, headers=headers)

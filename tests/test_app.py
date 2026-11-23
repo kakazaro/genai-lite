@@ -225,7 +225,7 @@ def test_non_json_body_logged_as_unknown(upstream, content):
 def test_models_endpoint_returns_saved_list_without_calling_databricks(upstream):
     db.models_add('gpt-6.1-sol')
     r = new_client().get('/api/v1/models', headers=AUTH)
-    assert r.json() == {'object': 'list', 'data': [{'id': 'gpt-6.1-sol', 'object': 'model', 'owned_by': 'databricks'}]}
+    assert r.json() == {'object': 'list', 'data': [{'id': 'gpt-6-1-sol', 'object': 'model', 'owned_by': 'databricks'}]}
     assert new_client().get('/api/models', headers=AUTH).status_code == 200
     assert new_client().get('/api/v1/models').status_code == 401
     assert upstream['seen'] == [] and calls() == []
@@ -241,7 +241,7 @@ def test_model_list_crud_dedupes_and_needs_session(monkeypatch):
     client.post('/api/model-list', json={'id': ' gpt-6.1-sol '})
     client.post('/api/model-list', json={'id': 'gpt-6.1-sol'})
     r = client.post('/api/model-list', json={'id': 'claude-x'})
-    assert r.json() == ['gpt-6.1-sol', 'claude-x']
+    assert r.json() == ['gpt-6-1-sol', 'claude-x']
     assert client.post('/api/model-list', json={'id': '   '}).status_code == 422
     assert client.delete('/api/model-list', params={'id': 'gpt-6.1-sol'}).json() == ['claude-x']
     assert client.get('/api/model-list').json() == ['claude-x']
@@ -353,10 +353,20 @@ def test_model_always_sent_with_system_ai_prefix(upstream, sent):
     assert len(upstream['seen']) == 1  # no probing
     assert json.loads(upstream['seen'][0].content)['model'] == 'system.ai.gpt-x'
     assert upstream['seen'][0].url.path == '/ai-gateway/openai/v1/responses'
-    assert calls() == [('responses', sent, 200)]  # logged under the name the client used
+    assert calls() == [('responses', 'gpt-x', 200)]  # logged under the canonical id
 
 
 def test_dotted_model_id_is_normalised(upstream):
     new_client().post('/api/chat/completions', json={'model': 'gpt-6.1-sol'}, headers=AUTH)
     assert json.loads(upstream['seen'][-1].content)['model'] == 'system.ai.gpt-6-1-sol'
-    assert calls() == [('chat', 'gpt-6.1-sol', 200)]
+    assert calls() == [('chat', 'gpt-6-1-sol', 200)]
+
+
+def test_init_merges_old_dotted_model_rows_and_list():
+    db.log_call('chat', 'gpt-6.1-sol', 200)
+    db.log_call('chat', 'gpt-6-1-sol', 200)
+    db.log_call('chat', 'unknown', 200)
+    db.kv_set('models', json.dumps(['gpt-6.1-sol', 'gpt-6-1-sol']))
+    db.init()
+    assert calls() == [('chat', 'gpt-6-1-sol', 200), ('chat', 'gpt-6-1-sol', 200), ('chat', 'unknown', 200)]
+    assert db.models_get() == ['gpt-6-1-sol']
