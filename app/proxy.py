@@ -53,13 +53,8 @@ def _strip(name):
 
 
 def _bare(model):
-    """OpenWebUI's find_model_id_from_alias: MODEL_ALIAS map, else strip prefix and '.'/' ' -> '-'."""
-    alias = model.strip()
-    aliases = {str(k).lower(): str(v) for k, v in config.MODEL_ALIAS.items()}
-    for key in (alias.lower(), _strip(alias).lower()):
-        if key in aliases:
-            return _strip(aliases[key])
-    return _strip(alias).replace('.', '-').replace(' ', '-')
+    """Strip any prefix and turn '.'/' ' into '-' (OpenWebUI's find_model_id_from_alias, minus MODEL_ALIAS)."""
+    return _strip(model.strip()).replace('.', '-').replace(' ', '-')
 
 
 async def _usable(token, name):

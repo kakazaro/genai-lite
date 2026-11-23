@@ -363,9 +363,3 @@ def test_dotted_model_id_is_normalised(upstream):
     new_client().post('/api/chat/completions', json={'model': 'gpt-6.1-sol'}, headers=AUTH)
     assert json.loads(upstream['seen'][-1].content)['model'] == 'gpt-6-1-sol'
     assert calls() == [('chat', 'gpt-6.1-sol', 200)]
-
-
-def test_model_alias_map(upstream, monkeypatch):
-    monkeypatch.setattr(config, 'MODEL_ALIAS', {'Gemini-3.1-Pro-Preview': 'databricks-gemini-3-1-pro'})
-    new_client().post('/api/chat/completions', json={'model': 'gemini-3.1-pro-preview'}, headers=AUTH)
-    assert json.loads(upstream['seen'][-1].content)['model'] == 'gemini-3-1-pro'

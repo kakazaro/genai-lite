@@ -1,4 +1,3 @@
-import json
 import os
 
 REQUIRED = (
@@ -29,6 +28,4 @@ DATABRICKS_URL = os.environ['DATABRICKS_URL'].rstrip('/')
 API_TOKEN = os.environ['API_TOKEN']
 SESSION_SECRET = os.environ['SESSION_SECRET']
 DB_PATH = os.environ.get('DB_PATH', '/data/app.db')
-# Optional JSON object {"alias": "model"}, same as OpenWebUI's MODEL_ALIAS.
-MODEL_ALIAS = json.loads(os.environ.get('MODEL_ALIAS') or '{}')
 PUBLIC_URL = MS_REDIRECT_URI.split('/api/')[0]
