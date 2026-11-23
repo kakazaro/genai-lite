@@ -19,7 +19,7 @@ Personal OpenAI/Anthropic-compatible API in front of Databricks, using your Micr
 ## Update
 
 ```bash
-git pull && docker compose up -d --build
+git pull && docker compose up -d --build --force-recreate
 ```
 The login and call log live in `./data/app.db` and survive updates.
 

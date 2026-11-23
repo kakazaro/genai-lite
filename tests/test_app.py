@@ -241,3 +241,20 @@ def test_root_serves_dashboard():
     assert r.status_code == 200
     assert '<title>genai-lite</title>' in r.text
     assert new_client().get('/api/nope').status_code == 404
+
+
+def test_logout_requires_session(monkeypatch):
+    client = new_client()
+    sign_in(client, monkeypatch)
+    stored = db.kv_get(auth.CACHE_KEY)
+    assert new_client().post('/api/auth/logout').status_code == 401
+    assert db.kv_get(auth.CACHE_KEY) == stored
+
+
+def test_me_reports_logged_out_when_token_refresh_fails(monkeypatch):
+    client = new_client()
+    sign_in(client, monkeypatch)
+    monkeypatch.setattr(auth, 'get_access_token', lambda: None)
+    assert client.get('/api/auth/me').json() == {'logged_in': False}
+    monkeypatch.setattr(auth, 'get_access_token', lambda: 'tok')
+    assert client.get('/api/auth/me').json()['logged_in'] is True

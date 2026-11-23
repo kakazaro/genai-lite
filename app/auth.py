@@ -3,7 +3,7 @@ import json
 import threading
 
 import msal
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app import config, db
@@ -95,10 +95,16 @@ def callback(request: Request):
 def me(request: Request):
     if not is_logged_in(request):
         return {'logged_in': False}
+    try:
+        expired = get_access_token() is None
+    except Exception:  # network trouble is not a dead login
+        expired = False
+    if expired:  # refresh token revoked/expired: let the page offer sign-in again
+        return {'logged_in': False}
     return {'logged_in': True, **json.loads(db.kv_get(PROFILE_KEY) or '{}')}
 
 
-@router.post('/logout')
+@router.post('/logout', dependencies=[Depends(require_session)])
 def logout(request: Request):
     with _lock:
         db.kv_delete(CACHE_KEY)

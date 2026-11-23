@@ -8,7 +8,7 @@
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 		<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
-		<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+		<script src="/chart.umd.min.js"></script>
 		<style>
 			:root {
 				--paper: #f0ebe0;
@@ -214,7 +214,7 @@
 			async function load() {
 				const params = new URLSearchParams({
 					from: toUnix($('from').value),
-					to: toUnix($('to').value),
+					to: toUnix($('to').value) + 60, // inputs have minute precision; include the current minute
 					bucket: $('bucket').value,
 					tz: -new Date().getTimezoneOffset()
 				});

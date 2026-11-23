@@ -15,8 +15,8 @@ One SQLite file, a new connection per call. Tables:
 ## auth (`app/auth.py`)
 - `GET /api/auth/login`: MSAL auth-code flow; the flow dict is kept in the signed session cookie.
 - `GET /api/auth/callback`: exchanges the code using a fresh, empty token cache. If the ID token's `preferred_username`/`email` is not `ALLOWED_EMAIL` → 403 and nothing is stored (the existing login is untouched). Otherwise replaces `msal_cache` and `profile`, sets `session.user`.
-- `GET /api/auth/me`: logged in = this browser's session has `user` AND a stored cache exists.
-- `POST /api/auth/logout`: deletes the stored cache and profile. Global: every browser and the API are logged out.
+- `GET /api/auth/me`: logged in = this browser has a session `user`, a stored cache exists AND `get_access_token()` still yields a token (a revoked refresh token reports logged out so the page offers sign-in; network errors keep it logged in).
+- `POST /api/auth/logout` (needs a session): deletes the stored cache and profile. Global: every browser and the API are logged out.
 - `get_access_token()`: sync, under a process lock; loads the cache once into an in-memory MSAL client, `acquire_token_silent`, persists the cache when it changed. `None` = not logged in or refresh failed; network errors raise.
 - `require_session`: dependency used by `/api/stats`, 401 when not logged in.
 
@@ -37,4 +37,4 @@ One SQLite file, a new connection per call. Tables:
 Creates tables, adds `SessionMiddleware` (cookie `session`, Secure, SameSite=Lax, 1 year), includes the auth and proxy routers, serves `GET /api/stats?from=&to=&bucket=hour|day&tz=` and mounts `app/static` at `/` last. OpenAPI docs at `/api/docs`.
 
 ## frontend (`app/static/index.html`)
-Calls `/api/auth/me`; shows "Sign in with Microsoft" or the user name + Log out (confirms, since logout is global). Signed in: API base URLs, from/to (default last 24 h), hour/day toggle, stacked Chart.js bar chart per model, total and per-model table. Sends `tz = -getTimezoneOffset()`. Style: warm paper / ink, DM Mono + Instrument Serif (Google Fonts CDN), follows `prefers-color-scheme`; chart colours come from the `--s1..--s6` CSS variables. Server data is rendered with `textContent` only.
+Calls `/api/auth/me` (which also checks the stored token can still refresh; if not it reports logged out so the page offers sign-in); shows "Sign in with Microsoft" or the user name + Log out (confirms, since logout is global). Signed in: API base URLs, from/to (default last 24 h), hour/day toggle, stacked Chart.js bar chart per model (Chart.js is vendored as `app/static/chart.umd.min.js`, fonts still come from Google Fonts), total and per-model table. Sends `tz = -getTimezoneOffset()`. Style: warm paper / ink, DM Mono + Instrument Serif (Google Fonts CDN), follows `prefers-color-scheme`; chart colours come from the `--s1..--s6` CSS variables. Server data is rendered with `textContent` only.
