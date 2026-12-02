@@ -10,6 +10,7 @@ REQUIRED = (
     'DATABRICKS_URL',
     'API_TOKEN',
     'SESSION_SECRET',
+    'UI_PASSWORD',
 )
 _missing = [k for k in REQUIRED if not os.environ.get(k)]
 if _missing:
@@ -27,5 +28,6 @@ ALLOWED_EMAIL = os.environ['ALLOWED_EMAIL']
 DATABRICKS_URL = os.environ['DATABRICKS_URL'].rstrip('/')
 API_TOKEN = os.environ['API_TOKEN']
 SESSION_SECRET = os.environ['SESSION_SECRET']
+UI_PASSWORD = os.environ['UI_PASSWORD']
 DB_PATH = os.environ.get('DB_PATH', '/data/app.db')
 PUBLIC_URL = MS_REDIRECT_URI.split('/api/')[0]

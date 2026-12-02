@@ -1,7 +1,9 @@
+import hmac
 from pathlib import Path
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, StringConstraints
 from typing import Annotated
 from fastapi.staticfiles import StaticFiles
@@ -55,5 +57,28 @@ def model_remove(id: str):
     return db.models_remove(id)
 
 
+# Frontend gate: until the password is entered, every non-/api path gets this bare form (no CSS, no dashboard code).
+LOCK_PAGE = """<form onsubmit="fetch('/api/unlock',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:p.value})}).then(r=>r.ok?location.reload():p.select());return false"><input id=p type=password autofocus></form>"""
+
+
+class Password(BaseModel):
+    password: str
+
+
+@app.post('/api/unlock')
+def unlock(body: Password, request: Request):
+    if not hmac.compare_digest(body.password.encode(), config.UI_PASSWORD.encode()):
+        raise HTTPException(401)
+    request.session['ui'] = True
+    return {'ok': True}
+
+
+class GatedStatic(StaticFiles):
+    async def get_response(self, path, scope):
+        if not path.replace('\\', '/').startswith('api/') and not scope['session'].get('ui'):
+            return HTMLResponse(LOCK_PAGE, status_code=401)
+        return await super().get_response(path, scope)
+
+
 # Must stay last so the /api routes win.
-app.mount('/', StaticFiles(directory=Path(__file__).parent / 'static', html=True), name='static')
+app.mount('/', GatedStatic(directory=Path(__file__).parent / 'static', html=True), name='static')

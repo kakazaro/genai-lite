@@ -3,7 +3,7 @@
 > Keep in sync with `app/`. Update the matching section in the same change as the code.
 
 ## config (`app/config.py`)
-Reads env vars at import (`MS_SCOPE` must contain a resource scope besides openid/profile/offline_access) and raises if any required one is missing (`MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_TENANT_ID`, `MS_REDIRECT_URI`, `MS_SCOPE`, `ALLOWED_EMAIL`, `DATABRICKS_URL`, `API_TOKEN`, `SESSION_SECRET`; optional `DB_PATH`, default `/data/app.db`). Derived: `MS_SCOPES` (drops `openid`/`profile`/`offline_access`, which MSAL adds itself), `DATABRICKS_URL` without trailing slash, `PUBLIC_URL` (redirect URI before `/api/`, used in error hints).
+Reads env vars at import (`MS_SCOPE` must contain a resource scope besides openid/profile/offline_access) and raises if any required one is missing (`MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_TENANT_ID`, `MS_REDIRECT_URI`, `MS_SCOPE`, `ALLOWED_EMAIL`, `DATABRICKS_URL`, `API_TOKEN`, `SESSION_SECRET`, `UI_PASSWORD`; optional `DB_PATH`, default `/data/app.db`). Derived: `MS_SCOPES` (drops `openid`/`profile`/`offline_access`, which MSAL adds itself), `DATABRICKS_URL` without trailing slash, `PUBLIC_URL` (redirect URI before `/api/`, used in error hints).
 
 ## db (`app/db.py`)
 One SQLite file, a new connection per call. Tables:
@@ -42,3 +42,8 @@ Creates tables, adds `SessionMiddleware` (cookie `session`, Secure, SameSite=Lax
 
 ## frontend (`app/static/index.html`)
 Calls `/api/auth/me` (which also checks the stored token can still refresh; if not it reports logged out so the page offers sign-in); shows "Sign in with Microsoft" or the user name + Log out (confirms, since logout is global). Signed in: API base URLs, from/to (default last 24 h), hour/day toggle, stacked Chart.js bar chart per model (Chart.js is vendored as `app/static/chart.umd.min.js`, fonts still come from Google Fonts), total and per-model table. Sends `tz = -getTimezoneOffset()`. Style: warm paper / ink, DM Mono + Instrument Serif (Google Fonts CDN), follows `prefers-color-scheme`; chart colours come from the `--s1..--s6` CSS variables. Server data is rendered with `textContent` only.
+
+
+## Frontend password gate (`app/main.py`)
+
+`POST /api/unlock {password}` compares with `UI_PASSWORD` and sets `session['ui']`. `GatedStatic` serves a bare password form (401, no CSS) for every non-`/api` path until then. Only the page is gated; `/api/stats` etc. keep their own auth.

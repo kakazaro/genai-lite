@@ -249,11 +249,24 @@ def test_model_list_crud_dedupes_and_needs_session(monkeypatch):
     assert client.get('/api/model-list').json() == ['claude-x']
 
 
+def test_frontend_locked_until_password():
+    c = new_client()
+    r = c.get('/')
+    assert r.status_code == 401 and 'genai-lite' not in r.text and '<style' not in r.text
+    assert c.get('/index.html').status_code == 401
+    assert c.post('/api/unlock', json={'password': 'nope'}).status_code == 401
+    assert c.get('/').status_code == 401
+    assert c.post('/api/unlock', json={'password': 'ui-pass'}).status_code == 200
+    assert '<title>genai-lite</title>' in c.get('/').text
+
+
 def test_root_serves_dashboard():
-    r = new_client().get('/')
+    c = new_client()
+    c.post('/api/unlock', json={'password': 'ui-pass'})
+    r = c.get('/')
     assert r.status_code == 200
     assert '<title>genai-lite</title>' in r.text
-    assert new_client().get('/api/nope').status_code == 404
+    assert c.get('/api/nope').status_code == 404
 
 
 def test_logout_works_from_any_browser_and_needs_a_login():

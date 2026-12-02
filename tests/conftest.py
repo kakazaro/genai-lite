@@ -12,6 +12,7 @@ os.environ.update({
     'DATABRICKS_URL': 'https://dbx.test/',
     'API_TOKEN': 'test-token',
     'SESSION_SECRET': 's' * 32,
+    'UI_PASSWORD': 'ui-pass',
     'DB_PATH': os.path.join(tempfile.mkdtemp(), 'test.db'),
 })
 
